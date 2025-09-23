@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>VigilV2 — V2V Dashboard (Demo)</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<style>
+  :root{
+    --accent:#1abc9c;
+    --dark:#2c3e50;
+    --muted:#6c7a89;
+    --card:#ffffff;
+    --danger:#e74c3c;
+  }
+  body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:#f3f6f8;color:var(--dark);}
+  .header{
+    background: linear-gradient(90deg,var(--accent),#3498db);
+    color:white;padding:18px 24px;font-size:20px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.12);
+  }
+  .app {
+    display:flex;gap:20px;padding:18px;max-width:1200px;margin:20px auto;
+  }
+  .panel {
+    background:var(--card);border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(0,0,0,0.06);
+  }
+  .left { width: 360px; display:flex;flex-direction:column; gap:14px; }
+  .right { flex:1; }
+  #map { height:560px;border-radius:10px;border:1px solid rgba(0,0,0,0.06); }
+  .small { font-size:13px;color:var(--muted); }
+  .section-title { margin:0 0 8px 0;font-weight:700;color:var(--dark); }
+  .stat-row { display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:8px;background:#fafcff;border:1px solid rgba(0,0,0,0.02); }
+  .stat-row h3{margin:0;font-size:14px;}
+  .stat-row p{margin:0;font-weight:700;color:var(--dark);}
+  .comm-list, .shared-list { max-height:200px; overflow:auto; margin:0;padding:0; list-style:none; }
+  .comm-list li, .shared-list li { padding:10px;border-bottom:1px solid #eef3f6; display:flex; justify-content:space-between; align-items:center; font-size:14px; }
+  .badge { font-size:12px;padding:6px 8px;border-radius:8px;background:#f0fbf9;color:#067a5f;font-weight:700; }
+  .alert-box { display:none;padding:12px;border-radius:10px;background:linear-gradient(90deg,var(--danger),#ff6b6b); color:white; font-weight:700; text-align:center; box-shadow:0 6px 14px rgba(231,76,60,0.25); }
+  .controls { display:flex;gap:8px;flex-wrap:wrap; margin-top:6px; }
+  .btn { padding:8px 10px;border-radius:8px;border:0;background:#34495e;color:white;cursor:pointer;font-weight:700; }
+  .btn.secondary { background:#dfeff6;color:var(--dark); }
+  .legend { display:flex;gap:8px;flex-wrap:wrap; margin-top:8px; }
+  .legend .item { display:flex;gap:8px;align-items:center;background:#fbfcff;padding:6px 10px;border-radius:8px;border:1px solid #eef3f6; }
+  .dot { width:12px;height:12px;border-radius:50%;display:inline-block; }
+  footer{max-width:1200px;margin:12px auto 40px;color:var(--muted);font-size:13px;text-align:center;}
+  @media(max-width:980px){ .app{flex-direction:column;padding:12px} .left{width:100%} #map{height:420px}}
+</style>
+</head>
+<body>
+
+<div class="header">🚦 VigilV2 — Vehicle-to-Vehicle Communication Dashboard </div>
+
+<div class="app">
+  <!-- LEFT PANEL -->
+  <div class="left panel">
+    <div class="alert-box" id="mainAlert"></div>
+
+    <div>
+      <div class="section-title">Your Vehicle</div>
+      <div class="stat-row">
+        <h3 id="youLabel">You (Car #Y)</h3>
+        <p id="youSpeed">— km/h</p>
+      </div>
+      <div class="small" style="margin-top:8px">Highlighted on map as <span style="font-weight:800">You</span>. Alerts target this vehicle only.</div>
+    </div>
+
+    <div>
+      <div class="section-title">Communication Range</div>
+      <div class="stat-row">
+        <h3>Range</h3>
+        <p id="rangeLabel">300 m</p>
+      </div>
+      <div class="controls">
+        <button class="btn" id="toggleAudio">🔊 Audio: ON</button>
+        <button class="btn secondary" id="increaseRange">+ Range</button>
+        <button class="btn secondary" id="decreaseRange">- Range</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Vehicles Communicating WITH YOU</div>
+      <ul class="comm-list panel" id="commList" style="padding:8px;"></ul>
+    </div>
+
+    <div>
+      <div class="section-title">Shared Info (latest)</div>
+      <ul class="shared-list panel" id="sharedList" style="padding:8px;"></ul>
+    </div>
+
+    <div>
+      <div class="section-title">Legend</div>
+      <div class="legend">
+        <div class="item"><span class="dot" style="background:blue"></span> You</div>
+        <div class="item"><span class="dot" style="background:orange"></span> Car</div>
+        <div class="item"><span class="dot" style="background:green"></span> Bus</div>
+        <div class="item"><span class="dot" style="background:red"></span> Ambulance</div>
+        <div class="item"><span class="dot" style="background:purple"></span> Bike</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: MAP -->
+  <div class="right panel">
+    <div id="map"></div>
+    <div style="display:flex;justify-content:space-between;margin-top:10px;">
+      <div class="small">Center: Amalapuram · Demo simulation</div>
+      <div class="small">Vehicles: <span id="vehicleCount">0</span></div>
+    </div>
+  </div>
+</div>
+
+<footer>Demo for SIH — VigilV2 (V2V) • Simulation only</footer>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+/* ========== CONFIG ========== */
+const CENTER = [16.5831, 82.0062];        // Amalapuram
+let COMM_RANGE_M = 300;                   // meters (displayed)
+let AUDIO_ENABLED = true;
+const ALERT_COOLDOWN_MS = 8000;           // don't repeat same alert more than this
+
+/* ========== MAP SETUP ========== */
+const map = L.map('map').setView(CENTER, 16);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
+
+/* blind spot example (fixed) */
+const BLIND_CENTER = [16.5833,82.0065];
+const BLIND_RADIUS_M = 80;
+const blindCircle = L.circle(BLIND_CENTER,{radius:BLIND_RADIUS_M,color:'red',dashArray:'6 4',fillOpacity:0.02}).addTo(map);
+
+/* ========== VEHICLES (SIM) ==========
+   We'll keep one vehicle as "You" (id = 'you')
+   others will be simulated with positions and a small random motion.
+   Each vehicle stores its history for speed calculation.
+*/
+let vehicles = [
+  // you (highlight)
+  {id:'you', label:'You', type:'Car', color:'blue', lat:16.5830, lon:82.0058, prev:null, speedKmph:0},
+  // other simulated vehicles
+  {id:'v1', label:'Car #1', type:'Car', color:'orange', lat:16.5832, lon:82.0060, prev:null, speedKmph:0},
+  {id:'v2', label:'Bus #1', type:'Bus', color:'green', lat:16.5834, lon:82.0063, prev:null, speedKmph:0},
+  {id:'v3', label:'Ambulance #1', type:'Ambulance', color:'red', lat:16.5837, lon:82.0066, prev:null, speedKmph:0},
+  {id:'v4', label:'Bike #1', type:'Bike', color:'purple', lat:16.5829, lon:82.0060, prev:null, speedKmph:0}
+];
+
+/* markers map */
+const markers = {};
+vehicles.forEach(v => {
+  let m = L.circleMarker([v.lat,v.lon], {
+    radius:10, color:v.color, fillColor:v.color, fillOpacity:1, weight:2
+  }).addTo(map).bindTooltip(v.label, {permanent:true,direction:"top",offset:[0,-12]});
+  markers[v.id] = m;
+  // special: label the "you" marker with "You"
+  if(v.id==='you'){
+    markers[v.id].bindTooltip("You",{permanent:true,direction:"top",offset:[0,-12]}).openTooltip();
+  }
+});
+
+/* helpers */
+function metersBetween(a,b){
+  return map.distance([a.lat,a.lon],[b.lat,b.lon]);
+}
+function kmphFromDeltaMeters(deltaMeters, deltaSeconds){
+  // m/s -> km/h
+  if(deltaSeconds<=0) return 0;
+  return (deltaMeters / deltaSeconds) * 3.6;
+}
+function format(n,dec=0){ return Number(n).toFixed(dec); }
+
+/* alert tracking so alerts don't repeat */
+const lastAlertTime = {}; // key -> timestamp
+
+function canAlert(key){
+  const now = Date.now();
+  if(!lastAlertTime[key] || (now - lastAlertTime[key]) > ALERT_COOLDOWN_MS){
+    lastAlertTime[key] = now;
+    return true;
+  }
+  return false;
+}
+
+/* speak function (TTS) */
+function speak(text){
+  if(!AUDIO_ENABLED) return;
+  // avoid stacking many utterances: cancel previous if currently speaking
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    u.rate = 1;
+    // small polite volume
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  } catch(e){ console.warn('TTS error', e); }
+}
+
+/* UI elements */
+const rangeLabel = document.getElementById('rangeLabel');
+const youSpeedEl = document.getElementById('youSpeed');
+const commListEl = document.getElementById('commList');
+const sharedListEl = document.getElementById('sharedList');
+const vehicleCountEl = document.getElementById('vehicleCount');
+const mainAlertEl = document.getElementById('mainAlert');
+const toggleAudioBtn = document.getElementById('toggleAudio');
+const increaseRangeBtn = document.getElementById('increaseRange');
+const decreaseRangeBtn = document.getElementById('decreaseRange');
+
+/* controls */
+toggleAudioBtn.addEventListener('click', ()=>{
+  AUDIO_ENABLED = !AUDIO_ENABLED;
+  toggleAudioBtn.textContent = AUDIO_ENABLED ? '🔊 Audio: ON' : '🔇 Audio: OFF';
+});
+increaseRangeBtn.addEventListener('click', ()=>{
+  COMM_RANGE_M += 100; updateRangeUI();
+});
+decreaseRangeBtn.addEventListener('click', ()=>{
+  COMM_RANGE_M = Math.max(100, COMM_RANGE_M - 100); updateRangeUI();
+});
+function updateRangeUI(){ rangeLabel.textContent = `${COMM_RANGE_M} m`; }
+
+/* initial UI */
+updateRangeUI();
+vehicleCountEl.textContent = vehicles.length;
+
+/* simulation state */
+let prevUpdateTime = Date.now();
+
+/* main update loop: move vehicles, compute speeds, find communication pairs with YOU,
+   show UI list, and trigger audio alerts (targeted to YOU only).
+*/
+function tick(){
+  const now = Date.now();
+  const dt = (now - prevUpdateTime) / 1000; // seconds
+  prevUpdateTime = now;
+
+  // Move simulated vehicles (small random movement). Keep "you" move smaller optionally.
+  vehicles.forEach(v => {
+    // store previous position
+    v.prev = {lat: v.lat, lon: v.lon, time: now};
+
+    // movement rules:
+    // keep blindSpot vehicles relatively stationary (we'll assume v4 and v3 maybe near blind spot)
+    // but for demo move all except if id starts with 'stay' (not used)
+    const speedFactor = (v.id === 'you') ? 0.4 : 1; // you move a bit smoother
+    const deltaLat = (Math.random() - 0.5) * 0.00006 * speedFactor;
+    const deltaLon = (Math.random() - 0.5) * 0.00006 * speedFactor;
+    v.lat += deltaLat;
+    v.lon += deltaLon;
+
+    // update marker
+    markers[v.id].setLatLng([v.lat, v.lon]);
+  });
+
+  // compute speeds (approx) using prior stored prev (we used prev just now so compute based on last tick)
+  vehicles.forEach(v => {
+    // If we have older prev info (two samples), approximate speed between prev and current
+    // As we stored v.prev as before move, compute distance between v.prev and current
+    const prev = v.prev;
+    if(prev){
+      const d = map.distance([prev.lat, prev.lon], [v.lat, v.lon]); // meters
+      const speedKmph = kmphFromDeltaMeters(d, dt);
+      v.speedKmph = speedKmph;
+    } else {
+      v.speedKmph = 0;
+    }
+  });
+
+  // Evaluate communication with YOU
+  const you = vehicles.find(x => x.id === 'you');
+  if(!you) return;
+  youSpeedEl.textContent = `${format(you.speedKmph,0)} km/h`;
+
+  const commPairs = [];
+  const sharedInfo = [];
+
+  // Reset main alert display
+  mainAlertEl.style.display = 'none';
+  mainAlertEl.textContent = '';
+
+  for(let i=0;i<vehicles.length;i++){
+    const v = vehicles[i];
+    if(v.id === 'you') continue;
+    // compute distance between you and v in meters
+    const distM = map.distance([you.lat,you.lon],[v.lat,v.lon]);
+
+    if(distM <= COMM_RANGE_M){
+      // within communication range -> add to list
+      commPairs.push({id:v.id, label:v.label, type:v.type, distance:distM, speed:v.speedKmph});
+      // shared info: what info v shares with you (example)
+      sharedInfo.push(`${v.label} → ID:${v.id}, Speed:${format(v.speedKmph,0)} km/h, Dist:${format(distM,0)} m`);
+    }
+
+    // Alerts targeted to YOU:
+    // 1) Ambulance nearby: special priority message, spoken once per approach
+    if(v.type === 'Ambulance' && distM <= COMM_RANGE_M){
+      if(canAlert('ambulance_nearby')){
+        const msg = `Ambulance nearby ${format(distM,0)} meters. Please give way.`;
+        mainAlertEl.style.display='block'; mainAlertEl.textContent = msg;
+        if(AUDIO_ENABLED) speak(msg);
+      }
+    }
+
+    // 2) Too close: within half range -> urgent slow down
+    if(distM <= (COMM_RANGE_M/2)){
+      // alert keyed by v.id so we don't repeat for same approaching vehicle
+      if(canAlert('too_close_' + v.id)){
+        const msg = `${v.type} ${v.label} ${format(v.speedKmph,0)} kilometers per hour ${format(distM,0)} meters ahead. Slow down and be careful.`;
+        mainAlertEl.style.display='block'; mainAlertEl.textContent = msg;
+        if(AUDIO_ENABLED) speak(msg);
+      }
+    }
+
+    // 3) Blind spot approaching: if you are near/entering the blind spot AND v is also inside/close
+    const distYouToBlind = map.distance([you.lat,you.lon], BLIND_CENTER);
+    const distVToBlind = map.distance([v.lat,v.lon], BLIND_CENTER);
+    if(distYouToBlind <= BLIND_RADIUS_M && distVToBlind <= BLIND_RADIUS_M){
+      if(canAlert('blind_pair_'+v.id)){
+        const msg = `Blind spot alert: ${v.label} close to you in blind area. Drive carefully.`;
+        mainAlertEl.style.display='block'; mainAlertEl.textContent = msg;
+        if(AUDIO_ENABLED) speak(msg);
+      }
+    }
+  }
+
+  // Update communication lists UI
+  updateCommUI(commPairs, sharedInfo);
+
+}
+
+/* update UI lists */
+function updateCommUI(commPairs, sharedInfo){
+  // Comm list
+  commListEl.innerHTML = '';
+  if(commPairs.length===0){
+    let li = document.createElement('li'); li.textContent='No vehicles within communication range.'; commListEl.appendChild(li);
+  } else {
+    commPairs.sort((a,b)=>a.distance-b.distance).forEach(p=>{
+      const li = document.createElement('li');
+      li.innerHTML = `<div style="font-weight:700">${p.label} <span style="font-size:12px;color:var(--muted);">(${p.type})</span></div>
+                      <div style="text-align:right"><div style="font-size:13px">${format(p.distance,0)} m</div><div class="badge">${format(p.speed,0)} km/h</div></div>`;
+      commListEl.appendChild(li);
+    });
+  }
+
+  // Shared info
+  sharedListEl.innerHTML = '';
+  if(sharedInfo.length===0){
+    let li = document.createElement('li'); li.textContent='No shared information currently.'; sharedListEl.appendChild(li);
+  } else {
+    sharedInfo.forEach(s=>{
+      const li = document.createElement('li'); li.textContent = s; sharedListEl.appendChild(li);
+    });
+  }
+}
+
+/* start the loop */
+updateRangeUI();
+prevUpdateTime = Date.now();
+tick(); // initial
+const TICK_MS = 1500;
+setInterval(tick, TICK_MS);
+
+/* expose some debugging controls (optional) */
+document.getElementById('commList').addEventListener('click', ()=>{ /*nothing*/ });
+
+</script>
+</body>
+</html>
+
+
